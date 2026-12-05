@@ -307,7 +307,7 @@ Choice Fields
     a :mdn-tag:`ul` list of radio choices.
 
 
-.. class:: SelectField(default field arguments, choices=None, coerce=str, option_widget=None, validate_choice=True, invalid_value_message=None, invalid_choice_message=None)
+.. class:: SelectField(default field arguments, choices=None, coerce=str, option_widget=None, validate_choice=True, invalid_value_message=None, invalid_choice_message=None, closed_choices=None)
 
     Select fields take a ``choices`` parameter which is either:
 
@@ -349,6 +349,53 @@ Choice Fields
             ])
 
     Use :class:`SelectChoice` to assign an option to an ``<optgroup>``.
+
+    **Closed (retired) choices and old-form echo**::
+
+        def registration_choices(form, field):
+            choices = []
+            for group in BusinessGroup.query.order_by('name'):
+                for option in group.options:
+                    choices.append(SelectChoice(
+                        option.id,
+                        option.name,
+                        optgroup=group.name,
+                        closed=not option.is_open,
+                    ))
+            return choices
+
+        class RegistrationForm(Form):
+            items = SelectMultipleField('报名项目', coerce=int,
+                                        choices=registration_choices)
+
+    A business option can be closed after a registration was submitted.
+    Pass ``closed=True`` on its :class:`SelectChoice` (the server-side
+    choice provider can report the status for every group) and the
+    option keeps being rendered inside its business ``<optgroup>``. When
+    an old form is echoed with saved data containing the closed value, the
+    option is marked selected just like an active one; the widget renders
+    it with the ``disabled`` attribute so it cannot be picked for a new
+    selection. The closed value still passes choice validation when the old
+    record is resubmitted (it is a known, grandfathered value), whereas a
+    value that no longer exists in any declared choice is rejected with
+    the usual ``Not a valid choice`` error.
+
+    Selection and validation compare the *coerced* choice values, never
+    the labels: two options sharing a label but carrying different values
+    stay distinct, and duplicates in a submitted multi-value list are
+    reported only once in the error message. Use the ``disabled``
+    ``render_kw`` or a call-time ``disabled=False`` to override the
+    automatic disabled marker of a closed option.
+
+    If the active choices and the legacy closed options are maintained
+    separately, pass the latter with ``closed_choices=``; they are merged
+    for rendering, echoing and validation and each is marked closed::
+
+        items = SelectMultipleField(
+            choices=[SelectChoice(1, 'Current option')],
+            closed_choices=[SelectChoice(9, 'Retired option', optgroup='Legacy')],
+            coerce=int,
+        )
 
     **Select fields with dynamic choice values**::
 

@@ -41,12 +41,28 @@ class Choice(NamedTuple):
     :param render_kw:
         A dict containing HTML attributes that will be rendered
         with the option.
+    :param closed:
+        Whether the backing business option is closed (retired). Closed
+        options are still yielded so previously saved form data can be
+        echoed, and their values stay acceptable to choice validation
+        (grandfathered), but the Select widget renders them as disabled
+        so they cannot be chosen for a new submission.
     """
 
     value: str
     label: str
     selected: bool
     render_kw: dict
+    closed: bool = False
+
+    def __iter__(self):
+        # Keep the historical ``(value, label, selected, render_kw)``
+        # unpacking contract of yielded choices. ``closed`` remains
+        # available as an attribute and as ``choice[4]``.
+        yield self.value
+        yield self.label
+        yield self.selected
+        yield self.render_kw
 
 
 @dataclass
@@ -64,16 +80,34 @@ class SelectChoice:
         with the option. Defaults to an empty dict when omitted.
     :param optgroup:
         The ``<optgroup>`` HTML tag in which the option will be rendered.
+    :param closed:
+        Whether this business option is closed. A closed option keeps
+        being rendered (and selected when the field holds its value,
+        e.g. when echoing an old registration) and its value remains a
+        legal choice, but it is rendered disabled so it cannot be picked
+        for a new selection. Values absent from the choices entirely are
+        still rejected by validation.
     """
 
     value: str
     label: str = None  # type: ignore[assignment]
     render_kw: dict = field(default_factory=dict)
     optgroup: str | None = None
+    closed: bool = False
+    # Vocabulary aliases for the same business status. ``active=False``
+    # means the option is closed; ``disabled=True`` additionally mirrors
+    # the HTML attribute and is folded into ``render_kw``. Both are
+    # non-comparing so they never affect choice equality.
+    active: bool | None = field(default=None, compare=False, repr=False)
+    disabled: bool | None = field(default=None, compare=False, repr=False)
 
     def __post_init__(self):
         if self.label is None:
             self.label = self.value
+        if self.active is not None:
+            self.closed = not self.active
+        if self.disabled is not None:
+            self.render_kw = {**self.render_kw, "disabled": self.disabled}
 
     def __iter__(self):
         return iter((self.value, self.label, self.render_kw, self.optgroup))
@@ -102,6 +136,7 @@ class SelectChoice:
                 label=input.label,
                 render_kw=input.render_kw,
                 optgroup=optgroup,
+                closed=getattr(input, "closed", False),
             )
 
         if isinstance(input, str):
@@ -386,6 +421,7 @@ class SelectField(SelectFieldBase):
         validate_choice=True,
         invalid_value_message=None,
         invalid_choice_message=None,
+        closed_choices=None,
         **kwargs,
     ):
         super().__init__(label, validators, **kwargs)
@@ -407,6 +443,11 @@ class SelectField(SelectFieldBase):
         self.validate_choice = validate_choice
         self.invalid_value_message = invalid_value_message
         self.invalid_choice_message = invalid_choice_message
+        # Additional choices that are closed (retired) business options.
+        # They are rendered and validated exactly like ``choices`` but are
+        # marked closed, so they support echoing and legacy values without
+        # being offered as new selections.
+        self.closed_choices = closed_choices
 
     @property
     def choices(self):
@@ -427,24 +468,42 @@ class SelectField(SelectFieldBase):
             self._choices_stale = False
             self._choices = value
 
-    def iter_choices(self):
+    def _resolved_choices(self):
+        """Parse the current ``choices`` plus any ``closed_choices`` into
+        a list of :class:`SelectChoice`.
+
+        Choices declared through ``closed_choices`` are force-marked as
+        closed; choices already carrying ``closed=True`` (for example from
+        a server-side grouped choice provider) keep their flag. Identity is
+        always the choice value after ``coerce`` — never the label — so two
+        options sharing a label but carrying different values stay distinct.
+        """
         choices = self._choices_from_input(self.choices) or []
+        if self.closed_choices is not None:
+            for choice in self._choices_from_input(self.closed_choices) or []:
+                if not choice.closed:
+                    choice = replace(choice, closed=True)
+                choices.append(choice)
+        return choices
+
+    def iter_choices(self):
+        choices = self._resolved_choices()
         return [
             Choice(
                 value=c.value,
                 label=c.label,
                 selected=self.coerce(c.value) == self.data,
                 render_kw=c.render_kw,
+                closed=c.closed,
             )
             for c in choices
         ]
 
     def has_groups(self):
-        choices = self._choices_from_input(self.choices) or []
-        return any(c.optgroup is not None for c in choices)
+        return any(c.optgroup is not None for c in self._resolved_choices())
 
     def iter_groups(self):
-        choices = self._choices_from_input(self.choices) or []
+        choices = self._resolved_choices()
         for optgroup, group in groupby(choices, key=attrgetter("optgroup")):
             yield (
                 optgroup,
@@ -454,6 +513,7 @@ class SelectField(SelectFieldBase):
                         label=c.label,
                         selected=self.coerce(c.value) == self.data,
                         render_kw=c.render_kw,
+                        closed=c.closed,
                     )
                     for c in group
                 ],
@@ -490,7 +550,7 @@ class SelectField(SelectFieldBase):
         if not self.validate_choice:
             return
 
-        if self.choices is None:
+        if self.choices is None and self.closed_choices is None:
             raise TypeError(self.gettext("Choices cannot be None."))
 
         if not any(choice.selected for choice in self._iter_choices_normalized()):
@@ -522,6 +582,7 @@ class SelectMultipleField(SelectField):
         validate_choice=True,
         invalid_value_message=None,
         invalid_choice_message=None,
+        closed_choices=None,
         **kwargs,
     ):
         super().__init__(
@@ -530,13 +591,14 @@ class SelectMultipleField(SelectField):
             coerce=coerce,
             choices=choices,
             validate_choice=validate_choice,
+            closed_choices=closed_choices,
             **kwargs,
         )
         self.invalid_value_message = invalid_value_message
         self.invalid_choice_message = invalid_choice_message
 
     def iter_choices(self):
-        choices = self._choices_from_input(self.choices) or []
+        choices = self._resolved_choices()
         data = self.data or ()
         return [
             Choice(
@@ -544,12 +606,13 @@ class SelectMultipleField(SelectField):
                 label=c.label,
                 selected=self.coerce(c.value) in data,
                 render_kw=c.render_kw,
+                closed=c.closed,
             )
             for c in choices
         ]
 
     def iter_groups(self):
-        choices = self._choices_from_input(self.choices) or []
+        choices = self._resolved_choices()
         data = self.data or ()
         for optgroup, group in groupby(choices, key=attrgetter("optgroup")):
             yield (
@@ -560,6 +623,7 @@ class SelectMultipleField(SelectField):
                         label=c.label,
                         selected=self.coerce(c.value) in data,
                         render_kw=c.render_kw,
+                        closed=c.closed,
                     )
                     for c in group
                 ],
@@ -589,16 +653,27 @@ class SelectMultipleField(SelectField):
         if not self.validate_choice or not self.data:
             return
 
-        if self.choices is None:
+        if self.choices is None and self.closed_choices is None:
             raise TypeError(self.gettext("Choices cannot be None."))
 
-        acceptable = {
-            self.coerce(choice.value) for choice in self._iter_choices_normalized()
-        }
+        # Legality is compared on the *coerced* values of the declared
+        # choices and of the submitted data, so ``coerce=int`` (or an enum
+        # coercion) round-trips correctly and labels — even duplicated
+        # labels — never participate in identity. Closed choices are part
+        # of the declared set: their values stay legal for old-form echo
+        # and legacy resubmission. Only values missing from every declared
+        # choice are genuinely no longer allowed.
+        acceptable = {self.coerce(choice.value) for choice in self._resolved_choices()}
         if any(data not in acceptable for data in self.data):
-            unacceptable = [
-                str(data) for data in set(self.data) if data not in acceptable
-            ]
+            # De-duplicate while keeping first-seen submission order, so
+            # repeated values (duplicate submissions) are reported once and
+            # the message stays deterministic.
+            unacceptable = []
+            seen = set()
+            for data in self.data:
+                if data not in acceptable and data not in seen:
+                    seen.add(data)
+                    unacceptable.append(str(data))
             if callable(self.invalid_choice_message):
                 message = self.invalid_choice_message(len(unacceptable))
             elif self.invalid_choice_message is not None:

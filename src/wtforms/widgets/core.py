@@ -445,7 +445,15 @@ class Select:
         value = choice.value
         if isinstance(value, bool):
             value = str(value)
-        options = {"value": value, **(choice.render_kw or {}), **kwargs}
+        options = {"value": value}
+        if getattr(choice, "closed", False):
+            # Closed business options stay in the markup so old form data
+            # can be echoed, but are not selectable for a new submission.
+            # Explicit ``render_kw``/call-time kwargs (including
+            # ``disabled=False``) take precedence.
+            options["disabled"] = True
+        options.update(choice.render_kw or {})
+        options.update(kwargs)
         if choice.selected:
             options["selected"] = True
         label = escape(choice.label or choice.value)

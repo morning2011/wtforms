@@ -5,6 +5,22 @@ Version 3.3.3
 
 Unreleased
 
+- Add first-class support for closed (retired) choices on
+  :class:`~fields.SelectField` and :class:`~fields.SelectMultipleField`.
+  :class:`~fields.SelectChoice` and the rendered
+  :class:`~fields.Choice` now carry a ``closed`` flag. Closed options
+  keep being rendered in their ``optgroup`` and stay selected when the
+  field echoes previously saved data (for example an old registration
+  whose option has since been closed); the Select widget renders them
+  with the ``disabled`` attribute so they cannot be chosen anew, while
+  their values remain accepted by choice validation (grandfathered).
+  Values absent from every declared choice are still rejected with the
+  existing ``invalid_choice_message`` pluralization contract. Identity
+  and validation always use the coerced value, so equal labels with
+  different values are distinguished and repeated submitted values are
+  de-duplicated in error reports. ``SelectMultipleField`` also accepts
+  a separate ``closed_choices=`` list for legacy options.
+
 - Fix :class:`~fields.SelectField` shorthand ``{value: label}`` choices
   with lazy labels, such as Flask-Babel's ``lazy_gettext``. Each character
   of the label was rendered as an option of an optgroup.
