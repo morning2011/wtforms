@@ -1,3 +1,16 @@
+from wtforms.fields.attachment import AttachmentAction
+from wtforms.fields.attachment import AttachmentConflictError
+from wtforms.fields.attachment import AttachmentDelta
+from wtforms.fields.attachment import AttachmentError
+from wtforms.fields.attachment import AttachmentField
+from wtforms.fields.attachment import AttachmentFileField
+from wtforms.fields.attachment import AttachmentListField
+from wtforms.fields.attachment import AttachmentOperation
+from wtforms.fields.attachment import AttachmentUpdate
+from wtforms.fields.attachment import AttachmentUpdateError
+from wtforms.fields.attachment import FileAttachmentField
+from wtforms.fields.attachment import resolve_attachment_update
+from wtforms.fields.attachment import update_attachments
 from wtforms.fields.choices import Choice
 from wtforms.fields.choices import enum_choices
 from wtforms.fields.choices import enum_coerce
@@ -42,6 +55,19 @@ __all__ = [
     "Field",
     "Flags",
     "Label",
+    "AttachmentAction",
+    "AttachmentOperation",
+    "AttachmentUpdate",
+    "AttachmentUpdateError",
+    "AttachmentDelta",
+    "AttachmentError",
+    "AttachmentConflictError",
+    "AttachmentField",
+    "AttachmentListField",
+    "AttachmentFileField",
+    "FileAttachmentField",
+    "resolve_attachment_update",
+    "update_attachments",
     "Choice",
     "SelectChoice",
     "SelectField",

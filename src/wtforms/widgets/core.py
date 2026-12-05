@@ -6,6 +6,7 @@ from markupsafe import Markup
 from wtforms._compat import get_signature
 
 __all__ = (
+    "AttachmentWidget",
     "Button",
     "CheckboxInput",
     "ColorInput",
@@ -358,6 +359,53 @@ class FileInput(Input):
             kwargs["multiple"] = True
 
         return super().__call__(field, **kwargs)
+
+
+class AttachmentWidget:
+    """Render saved attachments alongside a file upload control.
+
+    The attachments currently held by the field (the saved collection on a
+    fresh edit page, or the unchanged collection after a failed delta
+    update) are rendered as an escaped list of labels/links. The file input
+    is delegated to :class:`FileInput`, which always drops the ``value``
+    attribute: server-side files are never written back into the browser
+    upload control.
+
+    :param multiple: whether the file input accepts multiple files.
+    :param list_tag: the tag used for the attachment list, either ``ul``
+        or ``ol``.
+    """
+
+    def __init__(self, multiple=True, list_tag="ul"):
+        if list_tag not in ("ul", "ol"):
+            raise ValueError("list_tag must be 'ul' or 'ol'")
+        self.multiple = multiple
+        self.list_tag = list_tag
+        self.file_input = FileInput(multiple=multiple)
+
+    def _render_attachment(self, field, attachment):
+        label = field.attachment_label(attachment)
+        href = field.attachment_href(attachment)
+        if href:
+            return Markup(f"<li><a{html_params(href=href)}>{escape(label)}</a></li>")
+        return Markup(f"<li>{escape(label)}</li>")
+
+    def __call__(self, field, **kwargs):
+        parts = []
+
+        attachments = list(getattr(field, "data", None) or ())
+        if attachments:
+            items = Markup("").join(
+                self._render_attachment(field, attachment) for attachment in attachments
+            )
+            list_params = html_params(id=f"{field.id}-attachments")
+            parts.append(
+                Markup(f"<{self.list_tag} {list_params}>{items}</{self.list_tag}>")
+            )
+
+        # The upload control is rendered last and never carries a value.
+        parts.append(self.file_input(field, **kwargs))
+        return Markup("".join(parts))
 
 
 class SubmitInput(Input):

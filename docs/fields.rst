@@ -259,6 +259,77 @@ refer to a single input from the form.
 
 .. autoclass:: MultipleFileField(default field arguments)
 
+.. autoclass:: AttachmentField(default field arguments, multiple=True, attachment_key=None, attachment_name=None, attachment_url=None, action_key=None, keep_key=None)
+
+   An opt-in file field for editing a saved attachment collection with
+   *differential* updates. The already stored attachments are supplied as
+   object data (``obj=`` or a matching keyword), while the file control
+   carries only this request's uploads; the two kinds of objects are kept
+   separate. The caller expresses one of three operations with the
+   ``<name>_action`` form-data key (``keep``, ``append`` or ``clear``) and,
+   for ``keep``/``append``, an ordered ``<name>_keep`` list of references
+   (business keys via ``attachment_key``, the attachment objects
+   themselves, or positional indices) selecting the saved attachments to
+   retain.
+
+   A missing field key means *keep all*; an empty file placeholder (an
+   empty string, ``None`` or a file object with an empty ``filename``) is
+   ignored rather than treated as a new attachment or as a clear.
+   Conflicting or unresolvable updates (for example ``clear`` together with
+   keep references or uploads, an unknown reference, or an unknown action)
+   are collected as field errors and the saved collection is left
+   untouched. On success the field data is a new ordered list that keeps
+   the exact uploaded/saved objects by identity; the field never reads or
+   closes their content streams. The widget renders the current
+   attachments as an escaped list (with optional names/URLs) and always
+   renders the file input without a ``value``, so server files are never
+   filled back into the browser control.
+
+   The same delta can be expressed imperatively with
+   :class:`AttachmentUpdate` and the field's :meth:`~AttachmentField.keep`,
+   :meth:`~AttachmentField.append` and :meth:`~AttachmentField.clear`
+   methods, or resolved standalone with :func:`resolve_attachment_update`
+   / :func:`update_attachments`::
+
+       from wtforms.fields import AttachmentField, AttachmentUpdate
+
+       class ArchiveForm(Form):
+           attachments = AttachmentField(
+               attachment_key=lambda item: item.id,
+               attachment_name=lambda item: item.filename,
+               attachment_url=lambda item: f"/files/{item.id}",
+           )
+
+       # Form binding from a multipart request:
+       form = ArchiveForm(request.form, obj=archive)
+       if form.validate():
+           form.populate_obj(archive)
+
+       # Or drive the delta directly in application code:
+       form.attachments.apply_update(
+           AttachmentUpdate.append(*new_file_objects, keep=[1, 3])
+       )
+
+   Plain :class:`FileField` and :class:`MultipleFileField` are unaffected
+   and keep their original data and rendering semantics.
+
+.. autoclass:: AttachmentUpdate(action, keep_refs=None, files=())
+
+   Value object describing a differential update. Use the
+   :meth:`~AttachmentUpdate.keep`, :meth:`~AttachmentUpdate.append` and
+   :meth:`~AttachmentUpdate.clear` constructors.
+
+.. autoclass:: AttachmentAction
+
+   Constants ``KEEP`` ("keep"), ``APPEND`` ("append") and ``CLEAR``
+   ("clear").
+
+.. autoclass:: AttachmentUpdateError
+
+   Raised by the resolution core for conflicting or unresolvable
+   updates; a subclass of :class:`ValueError`, so form processing records
+   it as a field processing error.
+
 .. autoclass:: FloatField(default field arguments)
 
    For the majority of uses, :class:`DecimalField` is preferable to FloatField,

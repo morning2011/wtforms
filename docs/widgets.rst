@@ -22,6 +22,7 @@ Built-in widgets
 .. autoclass:: wtforms.widgets.DateInput
 .. autoclass:: wtforms.widgets.EmailInput
 .. autoclass:: wtforms.widgets.FileInput
+.. autoclass:: wtforms.widgets.AttachmentWidget
 .. autoclass:: wtforms.widgets.HiddenInput
 .. autoclass:: wtforms.widgets.Input
 .. autoclass:: wtforms.widgets.ListWidget

@@ -1,3 +1,4 @@
+from wtforms.widgets.core import AttachmentWidget
 from wtforms.widgets.core import Button
 from wtforms.widgets.core import CheckboxInput
 from wtforms.widgets.core import ColorInput
@@ -29,6 +30,7 @@ from wtforms.widgets.core import URLInput
 from wtforms.widgets.core import WeekInput
 
 __all__ = [
+    "AttachmentWidget",
     "Button",
     "CheckboxInput",
     "ColorInput",

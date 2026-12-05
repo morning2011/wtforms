@@ -5,6 +5,21 @@ Version 3.3.3
 
 Unreleased
 
+- Add opt-in :class:`~fields.AttachmentField` for archive attachment
+  editing with differential (delta) submission. Callers can express
+  ``keep``, ``append`` or ``clear`` through ``AttachmentUpdate``, the
+  field's imperative methods, or the ``<name>_action`` / ``<name>_keep``
+  form-data protocol. Conflicting or unresolvable updates raise
+  :class:`~fields.AttachmentUpdateError` (recorded as field errors during
+  form processing) and leave the saved collection unchanged. Successful
+  updates preserve file-object identity in submission order without
+  reading or closing caller-owned streams. The new
+  :class:`~widgets.AttachmentWidget` renders the existing attachments as
+  an escaped list and always renders the file input without a value, so
+  server files are never echoed into the upload control; failed pages
+  still show the saved attachments and the error. Plain
+  :class:`~fields.FileField` and :class:`~fields.MultipleFileField`
+  semantics and rendering are unchanged.
 - Fix :class:`~fields.SelectField` shorthand ``{value: label}`` choices
   with lazy labels, such as Flask-Babel's ``lazy_gettext``. Each character
   of the label was rendered as an option of an optgroup.
